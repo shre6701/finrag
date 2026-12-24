@@ -60,6 +60,15 @@ def check_search(ns, questions, evalset):
     print("\nThis is the search only, not a pass rate. No model calls were made.")
 
 
+def last_nvidia_model() -> str:
+    """Carry on with the model that gave the saved answers."""
+    import pandas as pd
+    if not RESULTS.exists():
+        return ""
+    names = [m for m in pd.read_csv(RESULTS).get("Model", pd.Series(dtype=str)).dropna() if "/" in m]
+    return names[-1] if names else ""
+
+
 def ask(pipelines, questions, evalset, pd, model):
     rows = pd.read_csv(RESULTS).to_dict("records") if RESULTS.exists() else []
     done = {(r["Pipeline"], r["Question"]) for r in rows if r.get("Model") == model}
@@ -152,8 +161,8 @@ def main():
     if not args.check:
         if use_nvidia:
             import nvidia_llm
-            nvidia_llm.call("Reply with one word: ready", max_tokens=5)
-            print(f"NVIDIA key works. Model: {nvidia_llm.model_name()}")
+            print("Looking for a free NVIDIA model that works for your account...")
+            print(f"NVIDIA key works. Model: {nvidia_llm.pick_model(first=last_nvidia_model())}")
         else:
             check_key()
 

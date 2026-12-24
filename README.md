@@ -52,7 +52,7 @@ python run_scored.py --quick   # 50 model calls: the Hybrid+Rerank pipeline
 python run_scored.py           # 200 model calls: all three pipelines
 ```
 
-It uses Claude by default. To use a free model hosted by NVIDIA instead, add `NVIDIA_API_KEY` to `.env` (from build.nvidia.com). The default is `nvidia/nemotron-3-ultra-550b-a55b` with thinking switched off; set `NVIDIA_MODEL` to change it. The model name is saved with every answer, and two models are never mixed in one score.
+It uses Claude by default. To use a free model hosted by NVIDIA instead, add `NVIDIA_API_KEY` to `.env` (from build.nvidia.com). It tries the models listed in `nvidia_llm.py` and uses the first one your account can call; set `NVIDIA_MODEL` to choose one yourself. Thinking is switched off for Nemotron models. The model name is saved with every answer, and two models are never mixed in one score.
 
 It saves as it goes, so if it stops you can run the same command again. The table for this README is written to `scored_summary.md`.
 

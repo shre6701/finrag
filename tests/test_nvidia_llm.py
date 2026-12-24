@@ -19,7 +19,7 @@ class Reply:
 def api(monkeypatch):
     replies, sent = [], []
     monkeypatch.setenv("NVIDIA_API_KEY", "nvapi-SECRET")
-    monkeypatch.delenv("NVIDIA_MODEL", raising=False)
+    monkeypatch.setenv("NVIDIA_MODEL", "")  # restored after each test
     monkeypatch.setattr(nvidia_llm.time, "sleep", lambda s: None)
 
     def post(url, json, headers, timeout):
@@ -39,7 +39,7 @@ def test_waits_and_retries_when_busy_then_drops_the_thinking(api):
     assert len(sent) == 4 and [m["role"] for m in sent[0]["messages"]] == ["system", "user"]
 
 
-@pytest.mark.parametrize("status, hint", [(401, "rejected the key"), (404, "NVIDIA_MODEL"), (400, "refused")])
+@pytest.mark.parametrize("status, hint", [(401, "rejected the key"), (400, "refused")])
 def test_stops_with_a_clear_reason_and_never_shows_the_key(api, status, hint):
     api[0].append(Reply(status))
     with pytest.raises(SystemExit) as e:
@@ -54,3 +54,22 @@ def test_thinking_switch_is_only_sent_to_nemotron_3(api, monkeypatch):
     monkeypatch.setenv("NVIDIA_MODEL", "z-ai/glm-5.3-flash")
     nvidia_llm.call("q")
     assert "chat_template_kwargs" in sent[0] and "chat_template_kwargs" not in sent[1]
+
+
+def test_picks_the_next_model_when_the_account_cannot_use_the_first(api):
+    replies, sent = api
+    replies += [Reply(404), Reply(500), Reply(500), Reply(200, "ready"), Reply(200, "FINAL: 1")]
+    assert nvidia_llm.pick_model() == nvidia_llm.MODELS[2]
+    nvidia_llm.call("q")
+    assert sent[-1]["model"] == nvidia_llm.MODELS[2]
+
+
+def test_starts_with_the_model_already_used(api):
+    api[0].append(Reply(200, "ready"))
+    assert nvidia_llm.pick_model(first="z-ai/glm-5.3-flash") == "z-ai/glm-5.3-flash"
+
+
+def test_says_what_to_do_when_no_model_works(api):
+    api[0].extend(Reply(404) for _ in nvidia_llm.MODELS)
+    with pytest.raises(SystemExit, match="NVIDIA_MODEL"):
+        nvidia_llm.pick_model()
