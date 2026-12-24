@@ -1,8 +1,10 @@
 """Run the 50-question test without opening the notebook.
 
-    python run_scored.py --check     free: builds everything and checks the search only, no Claude calls
-    python run_scored.py --quick     50 Claude calls: the Hybrid+Rerank pipeline
-    python run_scored.py             200 Claude calls: all three pipelines
+    python run_scored.py --check     free: builds everything and checks the search only, no model calls
+    python run_scored.py --quick     50 model calls: the Hybrid+Rerank pipeline
+    python run_scored.py             200 model calls: all three pipelines
+
+With NVIDIA_API_KEY in .env it uses a free NVIDIA-hosted model. Otherwise it uses Claude and ANTHROPIC_API_KEY.
 
 It uses the notebook's own code for the pipelines, so the two can't drift apart.
 Answers are saved to scored_results.csv as they arrive. If it stops, run the same
@@ -20,20 +22,22 @@ RESULTS, SUMMARY = HERE / "scored_results.csv", HERE / "scored_summary.md"
 
 
 class NoClaude:
-    """Used by --check, so that nothing can cost money."""
+    """Used by --check and by NVIDIA runs, so that nothing can call Claude."""
     def __getattr__(self, name):
-        raise RuntimeError("expected here, because --check never calls Claude")
+        raise RuntimeError("expected here, because this run doesn't use Claude")
 
 
-def load_notebook(check: bool) -> dict:
+def load_notebook(use_claude: bool) -> dict:
     """Run the notebook's cells up to the pipeline definitions."""
     ns = {"__name__": "finrag_notebook"}
     for cell in json.loads((HERE / "rag_pipeline1.ipynb").read_text(encoding="utf-8"))["cells"]:
         source = "".join(cell["source"])
         if cell["cell_type"] != "code" or source.lstrip().startswith("%"):
             continue
+        if not use_claude:
+            source = source.split("# Quick smoke-test")[0]  # that part only tests the Claude key
         exec(compile(source, "rag_pipeline1.ipynb", "exec"), ns)
-        if check and "client" in ns:
+        if not use_claude and "client" in ns:
             ns["client"] = NoClaude()
         if "PIPELINES" in ns:
             return ns
@@ -53,25 +57,26 @@ def check_search(ns, questions, evalset):
         hits = sum(bool(evalset.answer_was_retrieved(
             q, [d.page_content for d in search(q["q"]) if d.metadata["ticker"] == q["ticker"]])) for q in answerable)
         print(f"  {name}: {hits}")
-    print("\nThis is the search only, not a pass rate. No Claude calls were made.")
+    print("\nThis is the search only, not a pass rate. No model calls were made.")
 
 
-def ask(pipelines, questions, evalset, pd):
+def ask(pipelines, questions, evalset, pd, model):
     rows = pd.read_csv(RESULTS).to_dict("records") if RESULTS.exists() else []
-    done = {(r["Pipeline"], r["Question"]) for r in rows}
+    done = {(r["Pipeline"], r["Question"]) for r in rows if r.get("Model") == model}
     todo = [(name, q) for q in questions for name in pipelines if (name, q["q"]) not in done]
     print(f"\n{len(todo)} answers to get ({len(done)} already saved)")
     for n, (name, q) in enumerate(todo, 1):
         res = pipelines[name](q["q"], answer_format=evalset.FINAL_LINE)
         own = [d.page_content for d in res["docs"] if d.metadata["ticker"] == q["ticker"]]
-        rows.append({"Pipeline": name, "Type": q["type"], "Ticker": q["ticker"], "Metric": q["metric"],
+        rows.append({"Model": model, "Pipeline": name, "Type": q["type"], "Ticker": q["ticker"], "Metric": q["metric"],
                      "Question": q["q"], "Expected": q["expected"], "Final": evalset.final_line(res["answer"]),
                      "Result": evalset.score(q, res["answer"]),
                      "Answer_retrieved": evalset.answer_was_retrieved(q, own),
                      "Latency_ms": round(res["latency_ms"]), "Answer": res["answer"]})
         pd.DataFrame(rows).to_csv(RESULTS, index=False)
         print(f"  {n}/{len(todo)} {name} | {q['ticker']} {q['metric']}: {rows[-1]['Result']}")
-    return pd.read_csv(RESULTS)
+    df = pd.read_csv(RESULTS)
+    return df[df["Model"] == model]  # never mix two models in one score
 
 
 def summarise(df, total: int) -> str:
@@ -138,14 +143,24 @@ def main():
     os.environ["ANTHROPIC_API_KEY"] = "".join(os.environ.get("ANTHROPIC_API_KEY", "").split())
     if not os.environ.get("SEC_USER_AGENT"):
         raise SystemExit('Add SEC_USER_AGENT="your name your@email" to .env. The SEC blocks requests without it.')
-    if args.check:
-        os.environ["ANTHROPIC_API_KEY"] = "not-used-by-check"
+    os.environ["NVIDIA_API_KEY"] = "".join(os.environ.get("NVIDIA_API_KEY", "").split())
+    use_nvidia = bool(os.environ["NVIDIA_API_KEY"])
+    if args.check or use_nvidia:
+        os.environ["ANTHROPIC_API_KEY"] = "not-used"
     elif not os.environ["ANTHROPIC_API_KEY"]:
-        raise SystemExit("Add ANTHROPIC_API_KEY to .env first. To test without a key, use --check.")
-    else:
-        check_key()
+        raise SystemExit("Add NVIDIA_API_KEY (free) or ANTHROPIC_API_KEY to .env first. To test without a key, use --check.")
+    if not args.check:
+        if use_nvidia:
+            import nvidia_llm
+            nvidia_llm.call("Reply with one word: ready", max_tokens=5)
+            print(f"NVIDIA key works. Model: {nvidia_llm.model_name()}")
+        else:
+            check_key()
 
-    ns = load_notebook(args.check)
+    ns = load_notebook(use_claude=not (args.check or use_nvidia))
+    if use_nvidia and not args.check:
+        ns["_call_claude"] = nvidia_llm.call  # the pipelines look this name up when they run
+    model = nvidia_llm.model_name() if use_nvidia and not args.check else ns["MODEL"]
     import pandas as pd
     import evalset
     from edgar import company_facts
@@ -153,7 +168,7 @@ def main():
     if args.check:
         return check_search(ns, questions, evalset)
     pipelines = {"Hybrid+Rerank": ns["PIPELINES"]["Hybrid+Rerank"]} if args.quick else ns["PIPELINES"]
-    summary = summarise(ask(pipelines, questions, evalset, pd), len(questions))
+    summary = f"Model: `{model}`\n\n" + summarise(ask(pipelines, questions, evalset, pd, model), len(questions))
     SUMMARY.write_text(summary, encoding="utf-8")
     print(f"\n{summary}\nSaved {RESULTS.name} and {SUMMARY.name}")
 

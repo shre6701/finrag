@@ -47,10 +47,12 @@ What it doesn't show: number questions test lookup, not reasoning. The API could
 To run it without opening the notebook:
 
 ```bash
-python run_scored.py --check   # free: tests the search only, no Claude calls
-python run_scored.py --quick   # 50 Claude calls: the Hybrid+Rerank pipeline
-python run_scored.py           # 200 Claude calls: all three pipelines
+python run_scored.py --check   # free: tests the search only, no model calls
+python run_scored.py --quick   # 50 model calls: the Hybrid+Rerank pipeline
+python run_scored.py           # 200 model calls: all three pipelines
 ```
+
+It uses Claude by default. To use a free model hosted by NVIDIA instead, add `NVIDIA_API_KEY` to `.env` (from build.nvidia.com). The default is `nvidia/nemotron-3-ultra-550b-a55b` with thinking switched off; set `NVIDIA_MODEL` to change it. The model name is saved with every answer, and two models are never mixed in one score.
 
 It saves as it goes, so if it stops you can run the same command again. The table for this README is written to `scored_summary.md`.
 
