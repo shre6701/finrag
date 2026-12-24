@@ -26,11 +26,22 @@ Why hybrid: BM25 catches exact financial terms (Basel III, NIM, CUDA) that a sma
 
 ## Results
 
-**There are no results yet.** The first run used a fetcher that loaded the wrong files and a section splitter that mislabelled much of the text (see Fixed bugs). I removed its numbers and saved outputs because they say nothing about the real filings. Results go here once the notebook has been re-run.
+Scored on 24 December 2026 with `nvidia/nemotron-3.5-super-vl-120b-a12b`, a free model hosted by NVIDIA. One run, 150 answers. These are not Claude's scores.
+
+| Pipeline | Correct | Numbers | Text facts | Unanswerable | Search missed it | Had it, still not correct |
+|---|---|---|---|---|---|---|
+| Baseline | **9 of 50** | 1 of 35 | 4 of 10 | 4 of 5 | 31 | 9 |
+| Hybrid+Rerank | **30 of 50** | 16 of 35 | 9 of 10 | 5 of 5 | 20 | 0 |
+| Full Enhanced | **28 of 50** | 14 of 35 | 9 of 10 | 5 of 5 | 22 | 0 |
+
+- **Search is the problem, not reading.** In the two better pipelines, the figure was missing from the retrieved text for every answerable question they got wrong.
+- **Balance sheets are the clearest gap.** No pipeline got total assets or shareholders' equity right for any of the five companies.
+- **HyDE did not help.** Two answers fewer is too small a gap from one run to call it worse, but it adds a model call to every question and gained nothing.
+- **Baseline's 9 is probably too low.** Its plain prompt often skipped the `FINAL:` line the marker needs, so 13 answers could not be marked and count as not correct. If all 13 were right it would have 22, still below the other two. It also differs from them in prompt and chunk size, so the gap is not down to search alone.
 
 ## Scored test: 50 questions with known answers
 
-This checks whether each answer is right. It is the last part of the notebook. **It has not been run yet, so there are no scores here.**
+This checks whether each answer is right. It is the last part of the notebook. The scores are in Results above.
 
 | Questions | How they are checked |
 |---|---|
@@ -78,7 +89,7 @@ The notebook also runs 8 open questions and reports simple proxy metrics. They d
 - **About 20,000 characters of ExxonMobil's introduction to its financial section** are labelled "Form Summary", because no numbered item covers them.
 - **Amended filings are ignored.** The fetcher takes the newest `10-K`, not a `10-K/A`.
 - **ExxonMobil has a new SEC number.** Its ticker now points to ExxonMobil Holdings Corporation. This project uses the old number (34088), which holds the latest 10-K. Later filings will probably appear under the new one.
-- **Deduplication compares each chunk against every chunk kept so far**, so it slows down quickly if you add many companies. The five current filings give 6,376 baseline chunks and 3,982 section chunks before deduplication.
+- **Deduplication compares each chunk against every chunk kept so far**, so it slows down quickly if you add many companies. The five current filings give 6,376 baseline chunks and 3,979 section chunks before deduplication, 3,848 after.
 
 ## Run it
 
