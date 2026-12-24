@@ -90,6 +90,39 @@ def summarise(df, total: int) -> str:
     return "\n".join(lines) + "\n"
 
 
+def why_no_connection(error: BaseException, base_url: str = "") -> str:
+    """Plain reason for a failed connection. Never includes the key, which the raw error can contain."""
+    while error.__cause__ or error.__context__:
+        error = error.__cause__ or error.__context__
+    name, text = type(error).__name__, str(error).lower()
+    if "header value" in text:
+        return "the key in .env has a character that isn't allowed. Copy it again, with nothing before or after it."
+    if base_url:
+        return ("ANTHROPIC_BASE_URL is set on this computer, so the script isn't calling Claude directly. "
+                "In PowerShell run: Remove-Item Env:ANTHROPIC_BASE_URL")
+    if "certificate" in text or "ssl" in text:
+        return "something on this computer is checking secure traffic, usually antivirus, a VPN or a work or university network. Turn the VPN off or try a phone hotspot."
+    if "getaddrinfo" in text or "name or service" in text or "name resolution" in text:
+        return "this computer can't look up api.anthropic.com. Check the internet connection, VPN and DNS."
+    if "refused" in text or "timed out" in text or "timeout" in name.lower() or "proxy" in text:
+        return "a firewall, VPN or proxy is blocking api.anthropic.com. Turn the VPN off or try a phone hotspot."
+    return f"unknown ({name}). Try a phone hotspot first."
+
+
+def check_key():
+    """Free, and fails now rather than after the slow part."""
+    import anthropic
+    try:
+        anthropic.Anthropic().models.list(limit=1)
+    except anthropic.AuthenticationError:
+        raise SystemExit("Claude rejected the key in .env. Make a new one at console.anthropic.com.") from None
+    except (anthropic.APIConnectionError, UnicodeEncodeError) as e:
+        if isinstance(e, UnicodeEncodeError):
+            raise SystemExit("The key in .env has a curly quote or other odd character. Use plain straight quotes.") from None
+        raise SystemExit("Couldn't reach Claude: " + why_no_connection(e, os.environ.get("ANTHROPIC_BASE_URL", ""))) from None
+    print("Claude key works.")
+
+
 def main():
     args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     args.add_argument("--check", action="store_true", help="free: test the search only")
@@ -100,19 +133,17 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")  # the notebook prints symbols that some Windows terminals can't
     sys.path.insert(0, str(HERE))
     from dotenv import load_dotenv
-    load_dotenv(HERE / ".env")
+    load_dotenv(HERE / ".env", override=True)  # the key in .env wins over an old one saved in Windows
+    # A stray space or line break in the key shows up as "Connection error", so remove them.
+    os.environ["ANTHROPIC_API_KEY"] = "".join(os.environ.get("ANTHROPIC_API_KEY", "").split())
     if not os.environ.get("SEC_USER_AGENT"):
         raise SystemExit('Add SEC_USER_AGENT="your name your@email" to .env. The SEC blocks requests without it.')
     if args.check:
         os.environ["ANTHROPIC_API_KEY"] = "not-used-by-check"
-    elif not os.environ.get("ANTHROPIC_API_KEY"):
+    elif not os.environ["ANTHROPIC_API_KEY"]:
         raise SystemExit("Add ANTHROPIC_API_KEY to .env first. To test without a key, use --check.")
     else:
-        import anthropic
-        try:
-            anthropic.Anthropic().models.list(limit=1)  # free, and fails now rather than after the slow part
-        except anthropic.AuthenticationError:
-            raise SystemExit("Claude rejected the key in .env. Make a new one at console.anthropic.com.")
+        check_key()
 
     ns = load_notebook(args.check)
     import pandas as pd
