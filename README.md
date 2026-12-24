@@ -44,7 +44,15 @@ Before anything is scored, `evalset.py` checks that every answer is really in th
 
 What it doesn't show: number questions test lookup, not reasoning. The API could answer them without a language model, which is exactly why it can be used to mark them.
 
-Running it takes 150 answers plus 50 HyDE calls to Claude. To try one pipeline first: `run_scored({"Hybrid+Rerank": pipeline_hybrid_rerank})`.
+To run it without opening the notebook:
+
+```bash
+python run_scored.py --check   # free: tests the search only, no Claude calls
+python run_scored.py --quick   # 50 Claude calls: the Hybrid+Rerank pipeline
+python run_scored.py           # 200 Claude calls: all three pipelines
+```
+
+It saves as it goes, so if it stops you can run the same command again. The table for this README is written to `scored_summary.md`.
 
 ## What the other metrics mean
 

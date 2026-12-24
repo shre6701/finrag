@@ -150,7 +150,10 @@ def score(question: Dict, answer: str) -> str:
     """'correct', 'wrong', 'not_found' (said it couldn't find it) or 'no_final_line'."""
     final = final_line(answer)
     if final is None:
-        return "no_final_line"
+        # The grounded prompt also asks for this exact sentence, so accept it without a FINAL line.
+        if not re.search(r"not found in (the )?provided filings", answer, re.I):
+            return "no_final_line"
+        final = "NOT FOUND"
     if re.search(r"not found", final, re.I):
         return "correct" if question["type"] == "unanswerable" else "not_found"
     if question["type"] == "unanswerable":

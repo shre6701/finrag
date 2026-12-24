@@ -86,3 +86,9 @@ def test_retrieval_is_judged_separately_from_the_answer():
     assert evalset.answer_was_retrieved(q, ["Total assets 1,234"]) is True
     assert evalset.answer_was_retrieved(q, ["Total assets 9"]) is False
     assert evalset.answer_was_retrieved({"evidence": []}, []) is None
+
+
+def test_the_grounded_prompts_own_refusal_counts_without_a_final_line():
+    refusal = "Step 1: [MSFT]\nStep 2: Not found in provided filings."
+    assert evalset.score({"type": "unanswerable", "expected": None}, refusal) == "correct"
+    assert evalset.score({"type": "number", "expected": 1.0, "unit": "USD"}, refusal) == "not_found"
