@@ -1,8 +1,27 @@
+<div align="center">
+
 # finrag
+
+**Ask questions about US company filings, and measure what each search step really adds.**
+
+![Python 3.10+](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
+![Jupyter](https://img.shields.io/badge/Jupyter-F37626?logo=jupyter&logoColor=white)
+![58 tests passing](https://img.shields.io/badge/tests-58_passing-1f883d?logo=pytest&logoColor=white)
+
+[Results](#results) · [How it works](#what-it-does) · [Run it](#run-it) · [Known issues](#known-issues)
+
+</div>
 
 Question answering over SEC 10-K annual filings, built as a retrieval-augmented generation (RAG) pipeline with Claude. It compares three pipeline designs on the same corpus and the same test questions to see what each added step actually buys.
 
 The filings come straight from SEC EDGAR for five companies: Apple, Microsoft, Nvidia, JPMorgan and ExxonMobil. The pipelines run in one notebook, `rag_pipeline1.ipynb`. Fetching, section splitting and scoring are in tested Python files.
+
+| | |
+|---|---|
+| **Data** | The latest 10-K filings of Apple, Microsoft, Nvidia, JPMorgan and ExxonMobil, from SEC EDGAR |
+| **Test** | 50 questions with known answers, 5 of which the filings can't answer |
+| **Best result** | 30 of 50 correct with hybrid search and reranking, against 9 of 50 for plain search. One run with NVIDIA's Nemotron model, not Claude |
+| **Main finding** | Search is the weak part, not reading. No pipeline found the balance sheet totals |
 
 ## What it does
 
